@@ -80,6 +80,7 @@ def modify_loader(image_size,dataset):
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=config.NUM_WORKERS, pin_memory=True)
     return loader
 
+from torchvision import datasets
 def get_loader(image_size):
     transform = transforms.Compose(
         [
@@ -93,9 +94,22 @@ def get_loader(image_size):
         ]
     )
     batch_size = config.BATCH_SIZES[int(log2(image_size / 4))]
-    dataset = SiCAPv2(csv_file=config.PATH_CSV_SICAP,
-                      root_dir=config.PATH_IMAGES_SICAP)
-    dataset.change_transform(transform)
-    loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=config.NUM_WORKERS, pin_memory=True)
+    # dataset = SiCAPv2(csv_file=config.PATH_CSV_SICAP,
+    #                   root_dir=config.PATH_IMAGES_SICAP)
+    dataset = datasets.MNIST(
+        root='./data',  # 数据集下载路径
+        train=True,  # 使用训练集（若需测试集改为train=False）
+        download=True,  # 自动下载
+        transform=transform  # 应用预处理
+    )
+    # dataset.change_transform(transform)
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=config.NUM_WORKERS,
+        pin_memory=True
+    )
+    # loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=config.NUM_WORKERS, pin_memory=True)
     return loader, dataset
 

@@ -7,6 +7,7 @@
 3. 类别条件生成（ACGAN）
 4. 混合精度训练（FP16）
 """
+import sys
 
 import torch
 import torch.optim as optim
@@ -65,11 +66,15 @@ def train_fn(
 
         # --- 判别器训练阶段 ---
         with torch.cuda.amp.autocast():  # 混合精度上下文
+            print('noise', noise.shape)
             # 生成假图像
-            fake = gen(noise, labels, alpha, step)
+            fake = gen(noise, labels, alpha, step) # [64, 1, 4, 4]
+            print('fake', fake.shape)
 
             # 判别器对真实和生成图像的评分
+            print('1111111111')
             critic_real = critic(real, labels, alpha, step)
+            print('2222222222')
             critic_fake = critic(fake.detach(), labels, alpha, step)  # 阻断生成器梯度
 
             # 计算梯度惩罚（WGAN-GP核心）
@@ -92,6 +97,7 @@ def train_fn(
         # --- 生成器训练阶段 ---
         with torch.cuda.amp.autocast():
             # 重新评估生成图像（此时需要生成器梯度）
+            print('33333333333')
             gen_fake = critic(fake, labels, alpha, step)
             # 生成器目标：最大化判别器对生成图像的评分
             loss_gen = -torch.mean(gen_fake)
@@ -112,6 +118,7 @@ def train_fn(
         loop.set_description(
             f"[判别器损失: {loss_critic.item():.4f}, 生成器损失: {loss_gen.item():.4f}]")
         loop.update(1)
+        break
 
     return alpha
 
@@ -122,14 +129,14 @@ def main():
     # 初始化模型
     gen = Generator(
         config.Z_DIM,
-        n_classes=4,  # 类别数
+        n_classes=10,  # 类别数
         in_channels=config.IN_CHANNELS,  # 初始通道数
         img_channels=config.CHANNELS_IMG  # 输出图像通道（RGB=3）
     ).to(config.DEVICE)
 
     critic = Discriminator(
         config.IN_CHANNELS,
-        n_classes=4,
+        n_classes=10,
         img_channels=config.CHANNELS_IMG
     ).to(config.DEVICE)
 
@@ -168,8 +175,15 @@ def main():
     # 示例：4x4→0, 8x8→1, 16x16→2...
     step = int(log2(config.START_TRAIN_AT_IMG_SIZE / 4))
 
+    # print(step)
+    # sys.exit()
+
     # 渐进训练循环（遍历所有分辨率阶段）
     for num_epochs in config.PROGRESSIVE_EPOCHS[step:]:
+        # if step == 2:
+        #     sys.exit()
+
+
         # 初始化融合系数（极小值开始）
         alpha = 1e-5
 
@@ -180,7 +194,8 @@ def main():
             dataset_loaded = 1
         else:
             # 调整已有加载器分辨率
-            loader = modify_loader(4 * 2 ** step, dataset)
+            # loader = modify_loader(4 * 2 ** step, dataset)
+            loader, dataset = get_loader(4 * 2 ** step)
 
         print(f"当前训练分辨率: {4 * 2 ** step}x{4 * 2 ** step}")
 
@@ -194,14 +209,14 @@ def main():
             )
 
         # 保存模型检查点
-        if config.SAVE_MODEL:
-            os.makedirs(config.RESULTS_DIR, exist_ok=True)
-            save_checkpoint(
-                gen, opt_gen,
-                filename=os.path.join(config.RESULTS_DIR, f'generator_{step}.pth'))
-            save_checkpoint(
-                critic, opt_critic,
-                filename=os.path.join(config.RESULTS_DIR, f'discriminator_{step}.pth'))
+        # if config.SAVE_MODEL:
+        #     os.makedirs(config.RESULTS_DIR, exist_ok=True)
+        #     save_checkpoint(
+        #         gen, opt_gen,
+        #         filename=os.path.join(config.RESULTS_DIR, f'generator_{step}.pth'))
+        #     save_checkpoint(
+        #         critic, opt_critic,
+        #         filename=os.path.join(config.RESULTS_DIR, f'discriminator_{step}.pth'))
 
         # 提升到下一分辨率阶段
         step += 1

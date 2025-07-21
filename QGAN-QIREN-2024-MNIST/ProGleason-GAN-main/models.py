@@ -1,3 +1,5 @@
+import sys
+
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -137,20 +139,29 @@ class Generator(nn.Module):
         # 噪声和 label embedding 拼接
         label_embedding = self.label_emb(label).unsqueeze(2).unsqueeze(3)
         x = torch.cat([x, label_embedding], dim=1)
+        print('x', x.shape)
 
-        out = self.initial(x)  # 初步生成 4×4 特征图
+        out = self.initial(x)  # 初步生成 4×4 特征图 [64, 512, 4, 4]
+        print('out', out.shape)
 
         if steps == 0:  # 还未进入 progressive 扩展阶段
-            return self.initial_rgb(out)
+            return self.initial_rgb(out) # [64, 1, 4, 4]
 
+        print('**********************')
         # 逐步 upsample + conv block
         for step in range(steps):
+            # 将输入张量的空间尺寸（高度和宽度）放大2倍
             upscaled = F.interpolate(out, scale_factor=2, mode="nearest")
+            print('upscaled', upscaled.shape)
             out = self.prog_blocks[step](upscaled)
+            print('out', out.shape)
+        print('**********************')
 
         # 输出生成图（融合跳跃和平滑融合）
         final_upscaled = self.rgb_layers[steps - 1](upscaled)
+        print('final_upscaled', final_upscaled.shape)
         final_out = self.rgb_layers[steps](out)
+        print('final_out', final_out.shape)
         return self.fade_in(alpha, final_upscaled, final_out)
 
 
@@ -179,6 +190,7 @@ class Discriminator(nn.Module):
 
         self.initial_rgb = WSConv2d(img_channels+1, in_channels, kernel_size=1, padding=0)
         self.rgb_layers.append(self.initial_rgb)
+        # 池化操作仅在空间维度（H, W）上进行，通道数（channels）保持不变
         self.avg_pool = nn.AvgPool2d(kernel_size=2, stride=2)
 
         # 最终下采样和输出判别值
@@ -201,32 +213,46 @@ class Discriminator(nn.Module):
 
     def forward(self, x, labels, alpha, steps):
         # 嵌入标签，并与图像通道拼接
-        embeddings = self.embeddings[steps](labels)
-        embeddings = embeddings.view(labels.size(0), 1, x.size(2), x.size(3))
-        x = torch.cat([x, embeddings], dim=1)
+        embeddings = self.embeddings[steps](labels) # [64, 16]
+        print('embeddings', embeddings.shape)
+        embeddings = embeddings.view(labels.size(0), 1, x.size(2), x.size(3)) # [64, 1, 4, 4]
+        print('embeddings', embeddings.shape)
+        x = torch.cat([x, embeddings], dim=1) # [64, 2, 4, 4]
+        print('x', x.shape)
 
         # 选当前对应的 rgb layer
-        cur_step = len(self.prog_blocks) - steps
-        out = self.leaky(self.rgb_layers[cur_step](x))
+        cur_step = len(self.prog_blocks) - steps # 8
+        print('cur_step', cur_step)
+        out = self.leaky(self.rgb_layers[cur_step](x)) # [64, 512, 4, 4] [64, 512, 8, 8]
+        print('out', out.shape)
 
         if steps == 0:
             # 最底层直接进入 minibatch_std + final_block 输出
-            out = self.minibatch_std(out)
-            out = self.final_block(out).view(out.size(0), -1)
+            out = self.minibatch_std(out) # [64, 513, 4, 4]
+            out = self.final_block(out).view(out.size(0), -1) # [64, 1]
+            # sys.exit()
             return out
-
+        print('*************************')
         # 当前分辨率路径（主路径）
         out = self.avg_pool(self.prog_blocks[cur_step](out))  # 当前分辨率下采样
+        print('out', out.shape)
         # 更低分辨率路径（跨连接路径）
         downscaled = self.leaky(self.rgb_layers[cur_step + 1](self.avg_pool(x)))  # 直接降采样到更低分辨率
+        print('downscaled', downscaled.shape)
         # 融合两者
         out = self.fade_in(alpha, downscaled, out)
-
+        print('out', out.shape)
+        print('*************************')
         # 后续各级继续 conv 下采样
         for step in range(cur_step + 1, len(self.prog_blocks)):
+            print('step', step)
             out = self.prog_blocks[step](out)
+            print('out', out.shape)
             out = self.avg_pool(out)
-
-        out = self.minibatch_std(out)
-        out = self.final_block(out).view(out.size(0), -1)
+            print('out', out.shape)
+        print('++++++++++++++++++++++++')
+        out = self.minibatch_std(out) # [64, 513, 4, 4]
+        print('out', out.shape)
+        out = self.final_block(out).view(out.size(0), -1) # [64, 1]
+        print('out', out.shape)
         return out
