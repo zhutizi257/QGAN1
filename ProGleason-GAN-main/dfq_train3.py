@@ -372,6 +372,8 @@ from skimage.metrics import structural_similarity, peak_signal_noise_ratio
 
 from dfq_models import Generator, Discriminator2
 
+from scipy.linalg import sqrtm
+
 
 class DataManager:
     """数据管理器 - 封装所有数据加载相关功能"""
@@ -573,7 +575,7 @@ def gradient_penalty_ACGAN(critic, real, fake, alpha, step, labels, device="cpu"
     gradient_penalty = torch.mean((gradient_norm - 1) ** 2)
     return gradient_penalty
 
-
+# 简化版本的fid
 # def calculate_metrics(fake_images, real_images):
 #     """计算评估指标"""
 #     fake_np = fake_images.detach().cpu().numpy()
@@ -592,10 +594,21 @@ def gradient_penalty_ACGAN(critic, real, fake, alpha, step, labels, device="cpu"
 #         fake_img = fake_np[0].squeeze()
 #         real_img = real_np[0].squeeze()
 #
-#         ssim = structural_similarity(fake_img, real_img, data_range=2.0)
+#         # 获取图像尺寸
+#         img_height, img_width = fake_img.shape[-2:]
+#         min_size = min(img_height, img_width)
+#
+#         # 只在图像足够大时计算SSIM
+#         if min_size >= 7:
+#             ssim = structural_similarity(fake_img, real_img, data_range=2.0)
+#         else:
+#             ssim = 0.0  # 图像太小，跳过SSIM计算
+#             print(f"Image size {min_size}x{min_size} too small for SSIM, skipping...")
+#
+#         # PSNR可以在任何尺寸下计算
 #         psnr = peak_signal_noise_ratio(real_img, fake_img, data_range=2.0)
 #     else:
-#         ssim, psnr = 0, 0
+#         ssim, psnr = 0.0, 0.0
 #
 #     return fid, ssim, psnr
 
@@ -604,13 +617,35 @@ def calculate_metrics(fake_images, real_images):
     fake_np = fake_images.detach().cpu().numpy()
     real_np = real_images if isinstance(real_images, np.ndarray) else real_images.detach().cpu().numpy()
 
-    # FID (简化版)
+    # FID (完整版)
     fake_flat = fake_np.reshape(fake_np.shape[0], -1)
     real_flat = real_np.reshape(real_np.shape[0], -1)
 
+    # 计算均值和协方差矩阵
     mu_fake = np.mean(fake_flat, axis=0)
     mu_real = np.mean(real_flat, axis=0)
-    fid = np.sum((mu_fake - mu_real) ** 2)
+
+    # 计算协方差矩阵
+    sigma_fake = np.cov(fake_flat, rowvar=False)
+    sigma_real = np.cov(real_flat, rowvar=False)
+
+    # 计算FID
+    # 均值差异
+    ssdiff = np.sum((mu_fake - mu_real) ** 2.0)
+
+    # 协方差矩阵的几何平均
+    try:
+        covmean = sqrtm(sigma_fake.dot(sigma_real))
+        # 处理数值精度问题
+        if np.iscomplexobj(covmean):
+            covmean = covmean.real
+
+        # 完整FID公式
+        fid = ssdiff + np.trace(sigma_fake + sigma_real - 2.0 * covmean)
+    except Exception as e:
+        print(f"FID calculation failed: {e}")
+        # 降级到简化版本
+        fid = ssdiff
 
     # SSIM和PSNR (使用第一张图像)
     if fake_np.shape[0] > 0 and real_np.shape[0] > 0:
