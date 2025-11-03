@@ -4,6 +4,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+
 # 用于控制通道数扩大的因子，决定每一级输出通道的缩减比例
 factors = [1, 1, 1 / 2, 1 / 4]  # 对应 4x4, 8x8, 16x16, 28x28
 

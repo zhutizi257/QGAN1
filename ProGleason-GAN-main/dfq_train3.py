@@ -987,6 +987,7 @@ def main():
     args.out_dir = os.path.join(args.out_dir, f'{args.dataset}_{timestamp}')
     os.makedirs(args.out_dir, exist_ok=True)
 
+
     print(f"Progressive GAN Single Class Training")
     print(f"Dataset: {args.dataset.upper()}")
     print(f"Classes to train: {args.train_classes}")

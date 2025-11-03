@@ -122,6 +122,7 @@ class RealTimeLogger:
                 file_handle.close()
 
 
+
 def scale_data(data, scale=None, dtype=np.float32):
     """将数据缩放到指定范围"""
     if scale is None:

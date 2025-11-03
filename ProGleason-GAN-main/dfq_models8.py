@@ -388,6 +388,7 @@ class QuantumDiscriminator(nn.Module):
                 target_res = self.resolutions[steps - step_idx - 1]
                 out = F.adaptive_avg_pool2d(out, (target_res, target_res))
 
+
         # 最终判别
         out = self.minibatch_std(out)
         out = F.adaptive_avg_pool2d(out, 4)

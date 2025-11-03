@@ -419,6 +419,7 @@ def main():
         # 重置start_epoch
         start_epoch = 0
 
+
         print(f"Completed training for step {step}")
         print(f"Final metrics - FID: {metrics['fid'][-1] if metrics['fid'] else 'N/A'}")
         print(f"Final metrics - SSIM: {metrics['ssim'][-1] if metrics['ssim'] else 'N/A'}")

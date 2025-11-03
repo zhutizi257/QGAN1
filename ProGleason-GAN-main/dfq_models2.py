@@ -7,6 +7,7 @@ import torch.nn.functional as F
 # 新的 factors (7个分辨率)
 factors = [1, 1, 1, 1/2, 1/2, 1/4, 1/4]  # 对应 4, 8, 12, 16, 20, 24, 28
 
+
 def activation_func(activation):
     """
     根据字符串选择激活函数

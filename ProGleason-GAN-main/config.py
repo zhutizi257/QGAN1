@@ -1,5 +1,6 @@
 import torch
 
+
 START_TRAIN_AT_IMG_SIZE = 4
 CHECKPOINT_GEN = "Models_saved/generator_4.pth"
 CHECKPOINT_CRITIC = "Models_saved/discriminator_4.pth"

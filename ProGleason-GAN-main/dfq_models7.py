@@ -17,6 +17,7 @@ def activation_func(activation):
     ])[activation]
 
 
+
 class WSConv2d(nn.Module):
     """Weight-Scaled Convolution"""
 

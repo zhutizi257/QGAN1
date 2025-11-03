@@ -468,6 +468,7 @@ def train_optimized_qgan():
                     else:
                         patience_counter += 1
 
+
                     # 生成并保存样本图像
                     with torch.no_grad():
                         test_noise = torch.randn(batch_size, n_qubits, device=device) * noise_upper_bound

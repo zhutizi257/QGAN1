@@ -116,6 +116,7 @@ def load_checkpoint(checkpoint_file, model, optimizer, lr):
         param_group["lr"] = lr
 
 
+
 def generate_examples(gen, step, n_examples=64):
     """生成样例图像用于可视化"""
     gen.eval()

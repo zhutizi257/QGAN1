@@ -1290,6 +1290,7 @@ def train_single_class(target_class, args):
             for param_group in opt_critic.param_groups:
                 param_group['lr'] *= 0.8
 
+
             print(
                 f"调整后学习率 - Gen: {opt_gen.param_groups[0]['lr']:.6f}, Critic: {opt_critic.param_groups[0]['lr']:.6f}")
 

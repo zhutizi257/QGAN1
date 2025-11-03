@@ -8,6 +8,7 @@ import torch.nn.functional as F
 factors = [1, 1, 1, 1, 1/2, 1/2, 1/2, 1/4, 1/4]  # 对应 4, 6, 8, 10, 12, 16, 20, 24, 28
 # factors = [1, 1, 1, 1/2, 1/2, 1/4, 1/4]  # 对应 4, 8, 12, 16, 20, 24, 28
 
+
 def activation_func(activation):
     """
     根据字符串选择激活函数

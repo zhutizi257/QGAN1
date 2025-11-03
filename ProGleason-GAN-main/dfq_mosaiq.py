@@ -311,6 +311,7 @@ def save_model(model, model_type, epoch, run_dir, label_name, is_best=False):
     torch.save(model.state_dict(), f"{model_dir}/{filename}")
 
 
+
 def save_generated_images(images, epoch, counter, run_dir, label_name):
     """保存生成的图像"""
     if len(images) == 0:

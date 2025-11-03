@@ -101,7 +101,6 @@ dataloader = torch.utils.data.DataLoader(
     scale_data(pca_data_full), batch_size=batch_size, shuffle=True, drop_last=True
 )
 
-
 class Discriminator(nn.Module):
     def __init__(self):
         super().__init__()

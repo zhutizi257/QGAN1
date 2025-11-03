@@ -209,6 +209,7 @@ class Discriminator(nn.Module):
         cur_step = len(self.prog_blocks) - steps
         out = self.leaky(self.rgb_layers[cur_step](x))
 
+
         if steps == 0:
             # 最底层直接进入 minibatch_std + final_block 输出
             out = self.minibatch_std(out)

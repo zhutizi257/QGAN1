@@ -1060,6 +1060,7 @@ def train_single_class(target_class, args):
             os.path.join(checkpoints_dir, f'final_discriminator_class_{target_class}.pth')
         )
 
+
         print(f"✅ 类别 {target_class} 训练成功完成!")
         print(f"📁 结果保存在: {class_dir}")
         print(f"🏆 最佳FID分数: {best_fid:.3f}")

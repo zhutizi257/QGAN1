@@ -394,6 +394,7 @@ def train_single_class(target_class, args):
     opt_gen = optim.Adam(gen.parameters(), lr=args.lr_gen, betas=(0.0, 0.9))
     opt_critic = optim.Adam(critic.parameters(), lr=args.lr_critic, betas=(0.0, 0.9))
 
+
     # 混合精度
     scaler_gen = torch.cuda.amp.GradScaler()
     scaler_critic = torch.cuda.amp.GradScaler()

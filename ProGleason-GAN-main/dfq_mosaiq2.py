@@ -305,6 +305,7 @@ def train_hierarchical_qgan():
                     img = Image.fromarray((test_image * 255).astype(np.uint8))
                     img.save(f"{RUN_DIR}/images/epoch_{epoch}_step_{step}.png")
 
+
         # 保存模型检查点
         if epoch % 20 == 0:
             torch.save(generator.state_dict(), f"{RUN_DIR}/models/generator_epoch_{epoch}.pth")

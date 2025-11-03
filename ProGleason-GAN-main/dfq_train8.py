@@ -521,6 +521,7 @@ def save_model_checkpoint(model, optimizer, epoch, step, filepath):
     }
     torch.save(checkpoint, filepath)
 
+
 def lsgan_loss(real_validity, fake_validity, is_discriminator=True):
     """LSGAN损失函数"""
     if is_discriminator:
