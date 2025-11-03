@@ -1,0 +1,362 @@
+batch_size = 16
+z_dim = 16
+n_classes = 10
+in_channels = 16
+img_channels = 1
+Step 0: 生成 4x4 图像
+详细流程：
+# =================================================有问题的
+1. 噪声和标签输入
+# 输入噪声
+noise: [16, 16, 1, 1]  # [batch_size, z_dim, 1, 1]
+labels: [16]           # [batch_size] 类别标签(0-9)
+
+# 标签嵌入
+label_embedding = self.label_emb(labels)  # [16, 16]
+label_embedding = label_embedding.unsqueeze(2).unsqueeze(3)  # [16, 16, 1, 1]
+
+# 噪声和标签拼接
+x = torch.cat([noise, label_embedding], dim=1)  # [16, 32, 1, 1]
+
+2. 初始经典处理
+# 经过initial层
+out = self.initial(x)  # [16, 16, 4, 4]
+# 通过ConvTranspose2d: [16, 32, 1, 1] → [16, 16, 4, 4]
+
+3. 量子处理 (step=0)
+# 输入量子处理
+x_input: [16, 16, 4, 4]
+
+# 特征调整到量子输入
+adjusted_features = self.feature_adjust_layers["0"](x_input)
+# AdaptiveAvgPool2d(1,1): [16, 16, 4, 4] → [16, 16, 1, 1]
+# Flatten: [16, 16, 1, 1] → [16, 16]
+# Linear: [16, 16] → [16, 15]
+
+# 量子层处理 (3个子生成器)
+quantum_outputs = []
+for i in range(3):
+    quantum_input = adjusted_features[:, i*5:(i+1)*5]  # [16, 5]
+    quantum_output = self.quantum_layers[i](quantum_input)  # [16, 5]
+    quantum_outputs.append(quantum_output)
+
+# 合并量子输出
+processed_features = torch.cat(quantum_outputs, dim=1)  # [16, 15]
+
+# 恢复到特征图
+restored_features = self.feature_restore_layers["0"](processed_features)
+# Linear: [16, 15] → [16, 256]  (16*4*4=256)
+# Reshape: [16, 256] → [16, 16, 4, 4]
+
+# =================================================正确的
+# 输入量子处理
+x_input: [16, 16, 4, 4]
+
+# 特征调整到量子输入
+adjusted_features = self.feature_adjust_layers["0"](x_input)
+# AdaptiveAvgPool2d(1,1): [16, 16, 4, 4] → [16, 16, 1, 1]
+# Flatten: [16, 16, 1, 1] → [16, 16]
+# Linear: [16, 16] → [16, 20]  # target_features=20
+
+# 量子层处理 (4个子生成器，n_layers=4)
+quantum_outputs = []
+for i in range(4):  # ✅ 4个子生成器，不是3个！
+    start_idx = i * 5      # 0, 5, 10, 15
+    end_idx = (i + 1) * 5  # 5, 10, 15, 20
+    quantum_input = adjusted_features[:, start_idx:end_idx]  # [16, 5]
+    quantum_output = self.quantum_layers[i](quantum_input)  # [16, 5]
+    quantum_outputs.append(quantum_output)
+
+# 合并量子输出
+processed_features = torch.cat(quantum_outputs, dim=1)  # [16, 20] (4×5=20)
+
+# 恢复到特征图
+restored_features = self.feature_restore_layers["0"](processed_features)
+# Linear: [16, 20] → [16, 256]  (16*4*4=256)
+# Reshape: [16, 256] → [16, 16, 4, 4]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+class EarlyStopping:
+    """早停机制类"""
+    def __init__(self, patience=7, min_delta=0.001, restore_best_weights=False):
+        """
+        Args:
+            patience: 耐心值，连续多少次没有改善就停止
+            min_delta: 最小改善阈值
+            restore_best_weights: 是否恢复到最佳权重
+        """
+        self.patience = patience
+        self.min_delta = min_delta
+        self.restore_best_weights = restore_best_weights
+        self.best_loss = None
+        self.counter = 0
+        self.best_weights = None
+        self.early_stop = False
+
+    def __call__(self, val_loss, model=None):
+        """
+        检查是否应该早停
+        Args:
+            val_loss: 当前的验证损失
+            model: 模型（如果需要保存最佳权重）
+        Returns:
+            bool: 是否应该停止训练
+        """
+        if self.best_loss is None:
+            self.best_loss = val_loss
+            if model is not None and self.restore_best_weights:
+                self.best_weights = model.state_dict().copy()
+
+        # 检查是否有改善（对于损失，越小越好）
+        elif val_loss < self.best_loss - self.min_delta:
+            self.best_loss = val_loss
+            self.counter = 0
+            if model is not None and self.restore_best_weights:
+                self.best_weights = model.state_dict().copy()
+        else:
+            self.counter += 1
+
+        if self.counter >= self.patience:
+            self.early_stop = True
+            if model is not None and self.restore_best_weights and self.best_weights is not None:
+                model.load_state_dict(self.best_weights)
+                print(f"恢复到最佳权重（损失: {self.best_loss:.4f}）")
+
+        return self.early_stop
+
+
+
+def train_single_class(target_class, args):
+    # ... 其他初始化代码 ...
+
+    # 初始化早停机制
+    early_stopping_gen = EarlyStopping(patience=15, min_delta=0.001)
+    early_stopping_critic = EarlyStopping(patience=15, min_delta=0.001)
+
+    # 也可以用组合指标
+    early_stopping_combined = EarlyStopping(patience=20, min_delta=0.001)
+
+    total_iterations = 0
+
+    # 开始渐进式训练
+    for step in range(len(resolutions)):
+        img_size = resolutions[step]
+        batch_size = batch_sizes[step]
+
+        print(f"\n 渐进式步骤 {step}: {img_size}x{img_size} 分辨率")
+
+        # ... 数据加载代码 ...
+
+        step_iterations = 0
+
+        for epoch in range(args.epochs_per_step):
+            alpha = min(1.0, (epoch + 1) / (args.epochs_per_step * 0.5))
+
+            print(f"\n 轮次 [{epoch + 1}/{args.epochs_per_step}] - 透明度: {alpha:.3f}")
+
+            loop = tqdm(dataloader, desc=f"类别 {target_class}, 步骤 {step}")
+
+            # 用于计算epoch平均损失
+            epoch_g_losses = []
+            epoch_d_losses = []
+
+            for batch_idx, (real_images, _) in enumerate(loop):
+                # ... 训练代码 ...
+
+                # 记录当前batch的损失
+                epoch_g_losses.append(g_loss.item())
+                epoch_d_losses.append(d_loss.item())
+
+                # ... 其他代码 ...
+
+                total_iterations += 1
+                step_iterations += 1
+
+                # 在每个epoch结束时检查早停
+                if batch_idx == len(dataloader) - 1:  # 最后一个batch
+                    avg_g_loss = np.mean(epoch_g_losses)
+                    avg_d_loss = np.mean(epoch_d_losses)
+
+                    # 组合损失（可以根据需要调整权重）
+                    combined_loss = avg_d_loss + abs(avg_g_loss)
+
+                    # 检查早停条件
+                    if early_stopping_combined(combined_loss):
+                        print(f"\n🛑 早停触发！")
+                        print(f"   当前轮次: {epoch + 1}")
+                        print(f"   生成器损失: {avg_g_loss:.4f}")
+                        print(f"   判别器损失: {avg_d_loss:.4f}")
+                        print(f"   组合损失: {combined_loss:.4f}")
+                        print(f"   最佳损失: {early_stopping_combined.best_loss:.4f}")
+                        print(f"   连续无改善轮次: {early_stopping_combined.counter}")
+                        break
+
+                # 达到最大迭代次数
+                if step_iterations >= args.max_iterations_per_step:
+                    break
+
+            # 检查是否触发早停
+            if early_stopping_combined.early_stop:
+                break
+
+            if step_iterations >= args.max_iterations_per_step:
+                break
+
+            scheduler_gen.step()
+            scheduler_critic.step()
+
+        print(f" 类别 {target_class} 的步骤 {step} 训练完成")
+
+    # ... 保存结果代码 ...
+
+
+好的！我用大白话来解释 MetricsTracker 类里每个函数的作用：
+
+1. __init__(self, save_dir) - 初始化函数
+人话： 这就像是给训练记录员准备一个办公室和工具
+
+创建一个空的记录本（self.metrics），里面有各种栏目：损失值、FID分数等
+准备两个文件路径：一个记录所有训练数据，一个专门记录FID
+调用初始化函数，创建CSV文件的表头
+2. _init_csv_files(self) - 准备记录文件
+人话： 就像准备两个空的Excel表格，写好列名
+
+创建一个总表格文件，列名有：步骤、轮次、损失值、FID等
+创建一个专门的FID表格，列名有：迭代次数、FID分数、时间戳等
+如果文件不存在就创建，存在就跳过
+3. add_record(self, **kwargs) - 添加一条记录
+人话： 每次训练有新数据时，记录员就写一笔账
+
+把新数据（比如损失值）添加到内存里的记录本中
+立即保存到硬盘文件里（防止断电丢失）
+如果这次记录包含FID分数，就特别处理一下
+4. _save_realtime_record(self, **kwargs) - 实时保存基础数据
+人话： 把刚才记录的数据立即写到总表格文件里
+
+整理当前这一行的所有数据（损失、步骤、轮次等）
+追加写入到CSV文件末尾（不覆盖之前的数据）
+这样即使程序崩溃，数据也不会丢失
+5. _save_fid_record(self, **kwargs) - 专门保存FID数据
+人话： FID分数太重要了，专门开个小本本记录
+
+把FID相关的数据（分数、时间、是第几次评估等）整理好
+写入专门的FID文件
+同时更新"最佳FID记录"
+在控制台打印提示，告诉你FID是多少
+6. _save_best_fid(self) - 更新最佳FID记录
+人话： 就像游戏里的最高分记录
+
+找出到目前为止最好的FID分数
+记录是在第几次迭代达到的最好成绩
+保存到一个专门的JSON文件里
+如果刷新了最高分，就在控制台欢呼一下 🎉
+7. save_to_csv(self, filename) - 保存完整记录
+人话： 训练结束时，把内存里的所有记录整理成一个完整的表格
+
+把内存中的所有数据整理成DataFrame
+确保每一列的长度都一样（缺的地方填None）
+导出为最终的CSV文件
+8. plot_training_curves(self, filename) - 画训练过程图表
+人话： 把训练过程画成图表，一眼就能看出训练效果
+
+画6个小图：损失曲线、距离变化、FID趋势、SSIM、PSNR、透明度变化
+在FID图上标出最好的那个点
+保存为PNG图片文件
+这样你就能直观看到训练是否顺利
+9. plot_fid_realtime(self) - 单独画FID变化图
+人话： 专门给FID分数画个图，看它是不是在变好
+
+画一条红线显示FID随时间的变化
+用绿点标出最佳FID位置
+图片标题显示最佳FID分数
+每次计算新FID后就更新这个图
+10. save_summary(self, class_id, filename) - 保存训练总结
+人话： 写一份训练报告，总结这次训练的成果
+
+记录训练了多少轮、最终损失是多少
+记录最佳的各种指标（最好的FID、SSIM等）
+标记训练已完成，记录完成时间
+保存为JSON文件，方便以后查看
+
+
+两套保存机制并存：
+1. 实时保存 (训练过程中一直在做)
+_save_realtime_record() - 每次有新数据就立即写入文件
+_save_fid_record() - 每次计算FID就立即保存
+这些文件名带"realtime"：
+training_metrics_realtime.csv
+fid_realtime.csv
+best_fid_realtime.json
+2. 最终整理保存 (训练结束时做一次)
+save_to_csv() - 把内存中的所有数据重新整理，生成一个最终版本的完整表格
+这个文件名是：class_5_metrics.csv（不带realtime）
+为什么要两套？
+实时版本的问题：
+
+数据可能长度不一致（有些批次没有FID数据）
+可能有缺失值或格式问题
+追加写入可能导致格式不够整齐
+最终版本的优点：
+
+数据长度完全一致
+格式整齐规范
+缺失的地方用None填充
+适合做最终分析
+
+实际上你能看到的文件：
+训练过程中实时产生：
+class_5/
+├── training_metrics_realtime.csv  ← 实时更新
+├── fid_realtime.csv              ← 实时更新
+├── best_fid_realtime.json        ← 实时更新
+└── fid_realtime_curve.png        ← 实时更新
+训练结束后产生：
+class_5/
+├── class_5_metrics.csv           ← 最终完整版
+├── class_5_training_curves.png   ← 最终图表
+└── class_5_summary.json          ← 最终总结
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

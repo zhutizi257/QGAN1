@@ -12,7 +12,7 @@
 # from tqdm import tqdm
 # from skimage.metrics import structural_similarity, peak_signal_noise_ratio
 #
-# from dfq_models import Generator, Discriminator2
+# from dfq_models.txt import Generator, Discriminator2
 #
 #
 # def select_class_data(dataset, target_class, max_samples=500):
@@ -357,6 +357,8 @@ import argparse
 import json
 import csv
 import math
+import sys
+
 import numpy as np
 import pandas as pd
 import torch
@@ -426,7 +428,7 @@ class DataManager:
         return DataLoader(
             dataset,
             batch_size=batch_size,
-            shuffle=True,
+            shuffle=False,
             num_workers=2,
             pin_memory=True
         ), dataset
@@ -670,7 +672,6 @@ def calculate_metrics(fake_images, real_images):
 
     return fid, ssim, psnr
 
-
 def denorm(x):
     """反归一化"""
     return (x + 1) / 2
@@ -744,6 +745,7 @@ def train_single_class(target_class, args):
 
     # 开始Progressive训练
     for step in range(len(resolutions)):
+        step = 3
         img_size = resolutions[step]
         batch_size = batch_sizes[step]
 
@@ -755,7 +757,23 @@ def train_single_class(target_class, args):
             img_size, target_class, batch_size, args.max_samples_per_class
         )
 
+        # for batch_idx, (images, labels) in enumerate(dataloader):
+        #     print(f"Batch shape: {images.shape}")  # [batch_size, channels, height, width]
+        #     print(f"Single image shape: {images[0].shape}")  # [channels, height, width]
+        #     print(f"Labels shape: {labels.shape}")
+        #     save_image(
+        #         denorm(images[0]),
+        #         os.path.join(images_dir, f'step_{step}_iter_{total_iterations}.png'),
+        #         nrow=int(math.sqrt(batch_size)),
+        #         normalize=True
+        #     )
+        #     break
+        #
+        # print(dataset)
+        # sys.exit()
+
         # 准备评估数据
+
         eval_data = []
         for batch_idx, (data, _) in enumerate(dataloader):
             eval_data.append(data.cpu().numpy())
@@ -790,12 +808,22 @@ def train_single_class(target_class, args):
                 # 训练Critic
                 for _ in range(args.n_critic):
                     if args.noise_type == "normal":
-                        z = torch.randn(cur_batch_size, args.z_dim, 1, 1).to(args.device)
+                        z = torch.randn(cur_batch_size, args.z_dim, 1, 1).to(args.device) # [16, 16, 1, 1]
                     else:
                         z = torch.rand(cur_batch_size, args.z_dim, 1, 1).to(args.device)
 
                     with torch.cuda.amp.autocast():
                         fake_images = gen(z, labels, alpha, step)
+
+                        print(fake_images.shape)
+
+                        save_image(
+                            denorm(fake_images[0]),
+                            os.path.join(images_dir, f'step_{step}_iter_{total_iterations}.png'),
+                            nrow=int(math.sqrt(batch_size)),
+                            normalize=True
+                        )
+
                         real_validity = critic(real_images, labels, alpha, step)
                         fake_validity = critic(fake_images.detach(), labels, alpha, step)
 
@@ -945,8 +973,8 @@ def main():
 
     # 输出和保存参数
     parser.add_argument('--out_dir', type=str, default='./progressive_single_class_results')
-    parser.add_argument('--sample_interval', type=int, default=100)
-    parser.add_argument('--checkpoint_interval', type=int, default=500)
+    parser.add_argument('--sample_interval', type=int, default=10)
+    parser.add_argument('--checkpoint_interval', type=int, default=100)
 
     # 训练类别选择
     parser.add_argument('--train_classes', type=int, nargs='+', default=[5],

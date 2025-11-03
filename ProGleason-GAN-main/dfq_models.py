@@ -748,9 +748,6 @@ class Discriminator1(nn.Module):
 
         return out
 
-
-
-
 if __name__ == '__main__':
     # 初始化生成器
     generator = Generator(
